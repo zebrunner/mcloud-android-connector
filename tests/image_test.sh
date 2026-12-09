@@ -91,6 +91,7 @@ check_contains "entrypoint" '"Entrypoint":["/opt/zebrunner/entrypoint.sh"]' "$co
 # the literal text of the image configuration
 # shellcheck disable=SC2016
 check_contains "healthcheck checks the device state on ADB_PORT" 'adb -P \"${ADB_PORT}\" get-state' "$config"
+check_contains "healthcheck every minute, every 10 s while the container starts" '"Interval":60000000000,"Timeout":5000000000,"StartPeriod":120000000000,"StartInterval":10000000000' "$config"
 for env in ANDROID_DEVICE= DEVICE_BUS= ADB_PORT=5037 ADB_POLLING_SEC=5 LOGGER_LEVEL=INFO DEBUG=false DEBUG_TIMEOUT=3600 VERBOSE=false \
   ADB_TRANSPORT_SERVER= ADB_TRANSPORT_SERIAL= ADB_TRANSPORT_PORT=5555 CONNECTOR_PEERS= PEER_FILTER_INTERVAL=2; do
   check_contains "default ${env}" "\"${env}\"" "$config"

@@ -90,5 +90,7 @@ LABEL org.opencontainers.image.title="Zebrunner MCloud Android Connector" \
 
 ENTRYPOINT ["/opt/zebrunner/entrypoint.sh"]
 
-HEALTHCHECK --interval=20s --timeout=5s --start-period=120s --start-interval=10s --retries=3 \
+# every 10 s while the container starts, then every minute: docker does not act on unhealthy, and every check is a
+# docker exec of ~60 ms of CPU, which adds up on a host with many devices
+HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --start-interval=10s --retries=3 \
     CMD ["sh", "-c", "[ \"$(adb -P \"${ADB_PORT}\" get-state 2>&1)\" = device ]"]
