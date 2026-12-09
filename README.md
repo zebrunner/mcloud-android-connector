@@ -4,15 +4,15 @@ The Zebrunner MCloud Android Connector is a lightweight Docker image that expose
 
 ## Image contents
 
-The image is based on Alpine and is built for `linux/amd64` and `linux/arm64`: on amd64 it contains `adb` of the Android [platform-tools](https://developer.android.com/tools/releases/platform-tools) 37.0.1, on arm64, for which Google publishes no platform-tools, `adb` of the Alpine package `android-tools-adb` 35.0.2; both speak the adb protocol 1.0.41 of the adb servers of the hosts (a USB device of a macOS host). `usbreset` is built from `tools/usbreset/usbreset.c` in the image build.
+The image is based on Alpine and is built for `linux/amd64` and `linux/arm64`: on amd64 it contains `adb` of the Android [platform-tools](https://developer.android.com/tools/releases/platform-tools) 37.0.1, on arm64, for which Google publishes no platform-tools, `adb` of the Alpine package `android-tools-adb` 37.0.0_p1; both speak the adb protocol 1.0.41 of the adb servers of the hosts (a USB device of a macOS host). `usbreset` is built from `tools/usbreset/usbreset.c` in the image build.
 
 Everything the image build downloads is pinned: the base image by version and digest, the Alpine packages by version, and the platform-tools archive by its SHA-256. Alpine drops the old revisions of a package from its release repositories, so a failing `apk add` after a security update means the pinned versions in the `Dockerfile` need a bump (the installed ones are checked by `make docker`).
 
 ## Build
 
 ```bash
-make build VERSION=2.0   # public.ecr.aws/zebrunner/mcloud-android-connector:2.0 in the local docker
-make push VERSION=2.0    # built by docker buildx and pushed: docker login public.ecr.aws first
+make build VERSION=2.0.1   # public.ecr.aws/zebrunner/mcloud-android-connector:2.0.1 in the local docker
+make push VERSION=2.0.1    # built by docker buildx and pushed: docker login public.ecr.aws first
 ```
 
 `make build` builds the image for the platform of this machine, `make push` builds `linux/amd64` and `linux/arm64` (`PLATFORMS`) with `docker buildx` and pushes them as one multi-platform image. `IMAGE_REPO` sets another repository (e.g. `IMAGE_REPO=registry.example.com/mcloud-android-connector`), `VERSION` is the tag and the

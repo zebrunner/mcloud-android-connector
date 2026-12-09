@@ -47,7 +47,7 @@ ARCH="${PLATFORM#linux/}"
 if [[ "$ARCH" == "amd64" ]]; then
   check_contains "adb of platform-tools works" "Version 37.0.1" "$(in_image adb version)"
 else
-  check_contains "adb of Alpine works" "Version 35.0.2" "$(in_image adb version)"
+  check_contains "adb of Alpine works" "Version 37.0.0p1" "$(in_image adb version)"
 fi
 check_contains "the adb protocol of the adb servers of the hosts" "Android Debug Bridge version 1.0.41" "$(in_image adb version)"
 check "the image is built for PLATFORM" "$ARCH" "$(docker image inspect "$IMAGE" --format '{{.Architecture}}')"
