@@ -1,0 +1,1 @@
+Connector of an Android device of Zebrunner MCloud: the adb server of the device (USB, Wi-Fi or an emulator), the wait for the boot and the monitoring of the device, for its Appium and STF containers.
