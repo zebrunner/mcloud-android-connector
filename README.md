@@ -11,8 +11,8 @@ Everything the image build downloads is pinned: the base image by version and di
 ## Build
 
 ```bash
-make build VERSION=2.0.1   # public.ecr.aws/zebrunner/mcloud-android-connector:2.0.1 in the local docker
-make push VERSION=2.0.1    # built by docker buildx and pushed: docker login public.ecr.aws first
+make build VERSION=2.0.2   # public.ecr.aws/zebrunner/mcloud-android-connector:2.0.2 in the local docker
+make push VERSION=2.0.2    # built by docker buildx and pushed: docker login public.ecr.aws first
 ```
 
 `make build` builds the image for the platform of this machine, `make push` builds `linux/amd64` and `linux/arm64` (`PLATFORMS`) with `docker buildx` and pushes them as one multi-platform image. `IMAGE_REPO` sets another repository (e.g. `IMAGE_REPO=registry.example.com/mcloud-android-connector`), `VERSION` is the tag and the
@@ -20,7 +20,7 @@ make push VERSION=2.0.1    # built by docker buildx and pushed: docker login pub
 `mcloud` (docker-container driver), which it creates once; another platform than the one of the machine needs QEMU
 (`docker run --privileged --rm tonistiigi/binfmt --install all`).
 
-The file `VERSION` is the release in work (bumped by hand after a release, CONVENTIONS.md#versions). The `publish` job of CI pushes the image of every merge into `develop` after all the checks passed: `public.ecr.aws/zebrunner/mcloud-android-connector:<VERSION>-develop-<sha>` (7 characters of the commit) and `<VERSION>-develop-latest`, the newest commit of `develop`. Each platform is built on a runner of its own (arm64 on an arm64 runner) and pushed by digest, with the cache of GitHub Actions (`PUSH_OUTPUT` and `PUSH_CACHE` of `make push`), then the job merges them into the image. A release is the tag `<VERSION>` of a merge of `develop` into `main` (CONVENTIONS.md#versions): its CI pushes `public.ecr.aws/zebrunner/mcloud-android-connector:<VERSION>` and creates the GitHub release.
+The file `VERSION` is the release in work (bumped by hand after a release, CONVENTIONS.md#versions). The `publish` job of CI pushes the image of every merge into `develop` after all the checks passed: `public.ecr.aws/zebrunner/mcloud-android-connector:<VERSION>-develop-latest`, the newest commit of `develop` and the only image of `develop` kept (its label `org.opencontainers.image.version` is `<VERSION>-develop-<sha>`, 7 characters of the commit; the earlier ones are deleted). Each platform is built on a runner of its own (arm64 on an arm64 runner) and pushed by digest, with the cache of GitHub Actions (`PUSH_OUTPUT` and `PUSH_CACHE` of `make push`), then the job merges them into the image. A release is the tag `<VERSION>` of a merge of `develop` into `main` (CONVENTIONS.md#versions): its CI pushes `public.ecr.aws/zebrunner/mcloud-android-connector:<VERSION>` and creates the GitHub release.
 
 ## Run
 
@@ -103,7 +103,7 @@ A device that has not been rebooted for long, with many installs and uninstalls 
 - Exit code `0` means a problem that a restart does not fix or a stop: `docker stop` (`SIGTERM`), invalid configuration, a peer filter that can not be installed, an unauthorized device (authorize it manually, also the adb server of the host with `ADB_TRANSPORT_SERVER`), a device in a state that needs troubleshooting (`recovery`, `rescue`, `sideload`, no permissions, ...), or a device that stays in a temporary state (`authorizing`, `connecting`, `unknown`, `bootloader`) for 10 checks.
 - Exit code `1` asks for a restart: the USB device is missing on `ADB_TRANSPORT_SERVER` or its port can't be forwarded, the adb server is not running (an adb client call would start a new one without remote access, so it is checked during the startup and before every device check), the remote device can't be connected or is lost, the device is not fully booted, the USB device is lost and its port can't be reset with `usbreset`, or the device was rebooted because it has no free app UIDs (`ALLOW_REBOOT`).
 - An `offline` device is reconnected with `adb reconnect`, a lost USB device gets its `DEVICE_BUS` port reset, the checks go on after that; a device still offline or lost after 10 checks exits with `1` (a restart connects it again).
-- The image healthcheck expects `adb -P ${ADB_PORT} get-state` to return `device`.
+- The image healthcheck expects `adb -P ${ADB_PORT} get-state` to return `device`. It runs every 10 s during the start period of 120 s (`--start-interval`, Docker Engine 25+; an older engine checks every 60 s from the start), then every 60 s: docker does not act on `unhealthy`, and every check is a `docker exec` of ~60 ms of CPU, which adds up on a host with many devices.
 - Set `DEBUG=true` to keep the container alive for `DEBUG_TIMEOUT` seconds after the entrypoint exits, and `LOGGER_LEVEL=DEBUG` or `VERBOSE=true` for more output.
 
 ## Development
