@@ -118,7 +118,7 @@ A device that has not been rebooted for long, with many installs and uninstalls 
 
 Every test script prints its checks and writes JUnit XML into `JUNIT_DIR` when it is set.
 
-The GitHub Actions workflow `.github/workflows/ci.yml` runs the same `lint`, `test` and `docker` jobs on pushes and pull requests to `develop`, `main` and `master`. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (README.md#the-tested-trees of mcloud-conventions).
+The GitHub Actions workflow `.github/workflows/ci.yml` runs the same `lint`, `test` and `docker` jobs on pushes and pull requests to `develop`, `main` and `master`. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (the patterns of `.github/tested-tree-ignore`, README.md#the-tested-trees of mcloud-conventions).
 
 Dependabot (`.github/dependabot.yml`) opens weekly pull requests for the GitHub Actions and the base image of the `Dockerfile`. The linters of `tests/requirements-lint.txt` are the shared ones of mcloud-conventions, updated there and synced; the Alpine packages and platform-tools (its URL and SHA-256) are updated by hand.
 
