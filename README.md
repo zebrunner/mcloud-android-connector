@@ -4,7 +4,7 @@ The Zebrunner MCloud Android Connector is a lightweight Docker image that expose
 
 ## Image contents
 
-The image is based on Alpine and is built for `linux/amd64` and `linux/arm64`: on amd64 it contains `adb` of the Android [platform-tools](https://developer.android.com/tools/releases/platform-tools) 37.0.1, on arm64, for which Google publishes no platform-tools, `adb` of the Alpine package `android-tools-adb` 37.0.0_p1; both speak the adb protocol 1.0.41 of the adb servers of the hosts (a USB device of a macOS host). `usbreset` is built from `tools/usbreset/usbreset.c` in the image build.
+The image is based on Alpine 3.25 and is built for `linux/amd64` and `linux/arm64`: on amd64 it contains `adb` of the Android [platform-tools](https://developer.android.com/tools/releases/platform-tools) 37.0.1, on arm64, for which Google publishes no platform-tools, `adb` of the Alpine package `android-tools-adb` 37.0.0_p1; both speak the adb protocol 1.0.41 of the adb servers of the hosts (a USB device of a macOS host). `usbreset` is built from `tools/usbreset/usbreset.c` in the image build.
 
 Everything the image build downloads is pinned: the base image by version and digest, the Alpine packages by version, and the platform-tools archive by its SHA-256. Alpine drops the old revisions of a package from its release repositories, so a failing `apk add` after a security update means the pinned versions in the `Dockerfile` need a bump (the installed ones are checked by `make docker`).
 
@@ -15,34 +15,33 @@ make build VERSION=2.1   # public.ecr.aws/zebrunner/mcloud-android-connector:2.1
 make push VERSION=2.1    # built by docker buildx and pushed: docker login public.ecr.aws first
 ```
 
-`make build` builds the image for the platform of this machine, `make push` builds `linux/amd64` and `linux/arm64` (`PLATFORMS`) with `docker buildx` and pushes them as one multi-platform image. `IMAGE_REPO` sets another repository (e.g. `IMAGE_REPO=registry.example.com/mcloud-android-connector`), `VERSION` is the tag and the
-`org.opencontainers.image.version` label (`dev` by default, required by `push`). `make push` uses the buildx builder
-`mcloud` (docker-container driver), which it creates once; another platform than the one of the machine needs QEMU
-(`docker run --privileged --rm tonistiigi/binfmt --install all`).
+`make build` builds the image for the platform of this machine, `make push` builds `linux/amd64` and `linux/arm64` (`PLATFORMS`) with `docker buildx` and pushes them as one multi-platform image. `IMAGE_REPO` sets another repository (e.g. `IMAGE_REPO=registry.example.com/mcloud-android-connector`), `VERSION` is the tag and the `org.opencontainers.image.version` label (`dev` by default, required by `push`). `make push` uses the buildx builder `mcloud` (docker-container driver), which it creates once; another platform than the one of the machine needs QEMU (`docker run --privileged --rm tonistiigi/binfmt --install all`).
 
 The file `VERSION` is the release in work (bumped by hand after a release, CONVENTIONS.md#versions). The `publish` job of CI pushes the image of every merge into `develop` after all the checks passed: `public.ecr.aws/zebrunner/mcloud-android-connector:<VERSION>-develop-latest`, the newest commit of `develop` and the only image of `develop` kept (its label `org.opencontainers.image.version` is `<VERSION>-develop-<sha>`, 7 characters of the commit; the earlier ones are deleted). Each platform is built on a runner of its own (arm64 on an arm64 runner) and pushed by digest, with the cache of GitHub Actions (`PUSH_OUTPUT` and `PUSH_CACHE` of `make push`), then the job merges them into the image. A release is the tag `<VERSION>` of a merge of `develop` into `main` (CONVENTIONS.md#versions): its CI pushes `public.ecr.aws/zebrunner/mcloud-android-connector:<VERSION>` and creates the GitHub release.
 
 ## Run
 
-mcloud-agent creates the container (`roles/common/files/zebrunner-farm`, `device-<name>-<udid>-connector`, where `<name>` is the name of the device in `mcloud-devices.txt`) on the docker network of the farm (`STF_DOCKER_NETWORK`); the STF and Appium containers of the device link to it as `connector` and use its adb server `connector:5037`. A USB device of a Linux host:
+mcloud-agent creates the container (`roles/common/files/zebrunner-farm`, `device-<name>-<udid>-connector`, where `<name>` is the name of the device in `mcloud-devices.txt`) on the docker network of the device (`device-<name>-<udid>`; `STF_DOCKER_NETWORK` with `DEVICE_NETWORK_ISOLATION: false`, see [Docker network of mcloud-agent](https://github.com/zebrunner/mcloud-agent#docker-network)); the STF and Appium containers of the device link to it as `connector` and use its adb server `connector:5037`. A USB device of a Linux host:
 
 ```bash
-docker run -d --name device-<name>-<udid>-connector --net infra --restart on-failure:<restarts> \
+docker run -d --name device-<name>-<udid>-connector --net device-<name>-<udid> --restart on-failure:<restarts> \
   --device /dev/device-<name>-<udid>:/dev/bus/usb/<bus>/<device> -e DEVICE_BUS=/dev/bus/usb/<bus>/<device> \
+  --cap-add NET_ADMIN -e CONNECTOR_PEERS=stf,appium \
   -v mcloud-key-volume:/root/.android \
   -v device-<name>-<udid>:/tmp/log \
-  public.ecr.aws/zebrunner/mcloud-android-connector:2.0
+  public.ecr.aws/zebrunner/mcloud-android-connector:2.0.2
 ```
 
 - `--device /dev/device-<name>-<udid>:/dev/bus/usb/<bus>/<device>` and `DEVICE_BUS`: the USB device, the symlink of the udev rule of mcloud-agent passed at the path of its bus, which `usbreset` resets when adb loses the device (`usb` on Linux only).
+- `--cap-add NET_ADMIN` and `CONNECTOR_PEERS`: the [peer filter](#peer-filter), only the containers of the device (their network aliases `stf` and `appium`) reach the adb server.
 - `/root/.android`: the adb key, one volume shared by the connectors of the host, so a device authorizes the host once and stays authorized over the container recreations.
 - `/tmp/log`: the log volume of the device, mcloud-agent mounts it into all its containers (the connector logs to the container output only).
 - A wireless device or an emulator: `-e ANDROID_DEVICE=<host>:<port>` without `--device` and `DEVICE_BUS`. A USB device of a macOS host (Docker of macOS has no USB): `-e ADB_TRANSPORT_SERVER=host.docker.internal:5037 -e ADB_TRANSPORT_SERIAL=<serial> -e ADB_TRANSPORT_PORT=<port>`, see [USB device of a macOS host](#usb-device-of-a-macos-host).
-- No port is published: the other containers of the device reach the adb server on the docker network. mcloud-agent also passes `PLATFORM_NAME` and `DEVICE_UDID`, which the connector does not read.
+- No port is published: the other containers of the device reach the adb server on the docker network.
 
 ## Configuration
 
-Set these environment variables when starting the container. The entrypoint validates the configuration before anything is started, logs every invalid variable and exits with `0`: the non-negative integers `ADB_PORT`, `ADB_POLLING_SEC`, `REBOOT_INTERVAL` and `REBOOT_CONFIRM_TIMEOUT`, `ALLOW_REBOOT` (`true` or `false`, case-insensitive); with `ADB_TRANSPORT_SERVER` set, it must be `<host>:<port>`, `ADB_TRANSPORT_SERIAL` is required and `ADB_TRANSPORT_PORT` is a non-negative integer.
+Set these environment variables when starting the container. The entrypoint validates the configuration before anything is started, logs every invalid variable and exits with `0`: the non-negative integers `ADB_PORT`, `ADB_POLLING_SEC`, `REBOOT_INTERVAL` and `REBOOT_CONFIRM_TIMEOUT`, `ALLOW_REBOOT` (`true` or `false`, case-insensitive); with `ADB_TRANSPORT_SERVER` set, it must be `<host>:<port>`, `ADB_TRANSPORT_SERIAL` is required and `ADB_TRANSPORT_PORT` is a non-negative integer; with `CONNECTOR_PEERS` (the names of containers separated by commas) also `PEER_FILTER_INTERVAL` (a positive integer).
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -118,11 +117,11 @@ A device that has not been rebooted for long, with many installs and uninstalls 
 
 Every test script prints its checks and writes JUnit XML into `JUNIT_DIR` when it is set.
 
-The GitHub Actions workflow `.github/workflows/ci.yml` runs the same `lint`, `test` and `docker` jobs on pushes and pull requests to `develop`, `main` and `master`. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (the patterns of `.github/tested-tree-ignore`, README.md#the-tested-trees of mcloud-conventions).
+The GitHub Actions workflow `.github/workflows/ci.yml` runs the same checks on the pushes and the pull requests to `develop` and `main` (the jobs `lint`, `tests` and `docker`, and `private-values`), then `publish` pushes the image of a merge into `develop` or of a release tag and `release` creates the GitHub release of a tag. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (the patterns of `.github/tested-tree-ignore`, README.md#the-tested-trees of mcloud-conventions).
 
-Dependabot (`.github/dependabot.yml`) opens weekly pull requests for the GitHub Actions and the base image of the `Dockerfile`. The linters of `tests/requirements-lint.txt` are the shared ones of mcloud-conventions, updated there and synced; the Alpine packages and platform-tools (its URL and SHA-256) are updated by hand.
+Dependabot (`.github/dependabot.yml`) opens one weekly pull request for each of the GitHub Actions and the base image of the `Dockerfile` (all their version updates together; a security update gets its own). The linters of `tests/requirements-lint.txt` are the shared ones of mcloud-conventions, updated there and synced; the Alpine packages and platform-tools (its URL and SHA-256) are updated by hand.
 
-The conventions of the style, the formatting and the tooling of this repository are in [CONVENTIONS.md](CONVENTIONS.md), the same in all the MCloud docker image repositories.
+The conventions of the style, the formatting and the tooling of this repository are in [CONVENTIONS.md](CONVENTIONS.md), the same in all the MCloud repositories.
 
 ## Support
 
